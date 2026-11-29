@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ASCII Christmas Tree</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet">
 <style>
   :root { --bg: #04070d; --line: #1b2433; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -11,12 +14,225 @@
   .win { position: fixed; inset: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); touch-action: none; -webkit-user-select: none; user-select: none; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
   .stage { position: relative; flex: 1; min-height: 0; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .music-bar {
+    position: absolute; top: 14px; right: 14px; z-index: 10;
+    max-width: calc(100vw - 28px);
+    display: flex; align-items: center; gap: 4px;
+    padding: 5px 8px; border-radius: 999px;
+    background: rgba(8, 14, 26, 0.72);
+    border: 1px solid rgba(255, 233, 160, 0.22);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .music-bar:hover { border-color: rgba(255, 233, 160, 0.45); background: rgba(12, 20, 36, 0.85); }
+  .music-btn {
+    appearance: none; border: none; background: transparent; color: #e2e8f0;
+    font: 12px/1 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+    display: inline-flex; align-items: center; gap: 7px; min-width: 0;
+    padding: 4px 6px; border-radius: 999px; cursor: pointer;
+    transition: color 0.2s, background 0.2s;
+  }
+  #musicLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .music-btn:hover { color: #ffe9a0; background: rgba(255, 233, 160, 0.08); }
+  .music-btn:active { transform: scale(0.97); }
+  .music-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; width: 13px; justify-content: center; }
+  .music-eq i { display: block; width: 2px; height: 4px; border-radius: 1px; background: #ffe9a0; opacity: 0.45; transition: height 0.2s, opacity 0.2s; }
+  .music-bar.playing .music-eq i { opacity: 1; animation: eq 0.9s ease-in-out infinite alternate; }
+  .music-bar.playing .music-eq i:nth-child(2) { animation-delay: -0.3s; }
+  .music-bar.playing .music-eq i:nth-child(3) { animation-delay: -0.6s; }
+  .music-bar.waiting { animation: pulseGlow 2.2s ease-in-out infinite; }
+  .music-hint {
+    position: absolute; top: calc(100% + 8px); right: 4px;
+    padding: 5px 10px; border-radius: 999px;
+    background: rgba(8, 14, 26, 0.86);
+    border: 1px solid rgba(255, 233, 160, 0.36);
+    color: #ffe9a0;
+    font: 11px/1.15 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+    white-space: nowrap;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    opacity: 0; pointer-events: none;
+    transform: translateY(-4px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .music-hint::before {
+    content: ""; position: absolute; top: -5px; right: 20px;
+    width: 8px; height: 8px; transform: rotate(45deg);
+    background: rgba(8, 14, 26, 0.86);
+    border-top: 1px solid rgba(255, 233, 160, 0.36);
+    border-left: 1px solid rgba(255, 233, 160, 0.36);
+  }
+  .music-bar.waiting .music-hint {
+    opacity: 1; pointer-events: auto; cursor: pointer;
+    transform: translateY(0);
+    animation: musicHintBob 1.8s ease-in-out infinite;
+  }
+  .music-next { padding: 4px 7px; font-size: 13px; color: #94a3b8; }
+  @keyframes eq { 0% { height: 3px; } 100% { height: 11px; } }
+  @keyframes pulseGlow { 0%, 100% { border-color: rgba(255, 233, 160, 0.24); } 50% { border-color: rgba(255, 233, 160, 0.65); } }
+  @keyframes musicHintBob { 0%, 100% { transform: translateY(0); opacity: 0.82; } 50% { transform: translateY(2px); opacity: 1; } }
+
+  /* Blinking envelope at the foot of the tree */
+  .letter-btn {
+    position: absolute; left: 50%; top: 82%; z-index: 8;
+    transform: translate(-50%, -50%);
+    appearance: none; border: none; background: transparent; cursor: pointer;
+    padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    touch-action: manipulation;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.6s ease, transform 0.2s ease;
+  }
+  .letter-btn.visible { opacity: 1; pointer-events: auto; }
+  .letter-wrap {
+    position: relative; display: grid; place-items: center;
+    animation: letterFloat 2.4s ease-in-out infinite, letterBlink 1.35s ease-in-out infinite;
+    transition: transform 0.22s ease;
+  }
+  .letter-btn:hover .letter-wrap { transform: scale(1.14) translateY(-2px); }
+  .letter-btn:active .letter-wrap { transform: scale(0.96); }
+  .letter-spark {
+    position: absolute; width: 6px; height: 6px; border-radius: 50%;
+    background: #fff7cc; box-shadow: 0 0 8px 2px rgba(255, 224, 130, 0.9);
+    animation: sparkTwinkle 1.4s ease-in-out infinite;
+  }
+  .letter-spark.s1 { top: -4px; left: -6px; animation-delay: 0s; }
+  .letter-spark.s2 { top: -5px; right: -6px; animation-delay: -0.5s; background: #ffd1dc; box-shadow: 0 0 8px 2px rgba(255, 130, 169, 0.9); }
+  .letter-spark.s3 { bottom: 0px; right: -8px; animation-delay: -0.9s; width: 4px; height: 4px; }
+  @keyframes letterBlink {
+    0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 224, 130, 0.55)) brightness(1); }
+    50% { filter: drop-shadow(0 0 18px rgba(255, 160, 180, 0.98)) drop-shadow(0 0 8px rgba(255, 235, 160, 0.95)) brightness(1.18); }
+  }
+  @keyframes letterFloat {
+    0%, 100% { transform: translateY(0) rotate(-2deg); }
+    50% { transform: translateY(-4px) rotate(2deg); }
+  }
+  @keyframes sparkTwinkle {
+    0%, 100% { transform: scale(0.4); opacity: 0.25; }
+    50% { transform: scale(1.25); opacity: 1; }
+  }
+
+  /* Christmas Card Modal */
+  .card-overlay {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    background: rgba(4, 7, 15, 0.76);
+    backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.32s ease;
+    touch-action: pan-y;
+  }
+  .card-overlay.open { opacity: 1; pointer-events: auto; }
+  .xmas-card {
+    position: relative; width: min(620px, 100%); max-height: min(86vh, 760px);
+    background: linear-gradient(165deg, #fffaf0 0%, #fdf2dc 55%, #f9e8cb 100%);
+    color: #3a2318;
+    border-radius: 18px;
+    border: 1px solid rgba(205, 157, 82, 0.55);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), 0 0 40px rgba(255, 224, 150, 0.16);
+    display: flex; flex-direction: column; overflow: hidden;
+    transform: translateY(18px) scale(0.94);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card-overlay.open .xmas-card { transform: translateY(0) scale(1); }
+  .xmas-card::before {
+    content: ""; position: absolute; inset: 9px; pointer-events: none;
+    border-radius: 12px; border: 1.5px dashed rgba(176, 48, 60, 0.28);
+  }
+  .xmas-card::after {
+    content: ""; position: absolute; inset: 13px; pointer-events: none;
+    border-radius: 10px; border: 1px solid rgba(35, 102, 62, 0.22);
+  }
+  .card-close {
+    position: absolute; top: 14px; right: 16px; z-index: 3;
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 1px solid rgba(110, 68, 42, 0.22);
+    background: rgba(255, 250, 240, 0.85); color: #6e442a;
+    font-size: 20px; line-height: 1; cursor: pointer;
+    display: grid; place-items: center;
+    transition: background 0.2s, color 0.2s, transform 0.2s;
+  }
+  .card-close:hover { background: #b0303c; color: #fffaf0; border-color: #b0303c; transform: rotate(90deg); }
+  .card-body {
+    position: relative; z-index: 1;
+    overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    -webkit-user-select: text; user-select: text;
+    padding: 30px 36px 28px;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 33px,
+      rgba(180, 145, 95, 0.13) 33px,
+      rgba(180, 145, 95, 0.13) 34px
+    );
+    background-position: 0 10px;
+  }
+  .card-body::-webkit-scrollbar { width: 6px; }
+  .card-body::-webkit-scrollbar-thumb { background: rgba(155, 110, 65, 0.3); border-radius: 3px; }
+  .letter-greeting {
+    font-family: "Dancing Script", "Segoe Script", "Brush Script MT", cursive;
+    font-size: clamp(27px, 4.6vw, 34px); font-weight: 700; line-height: 1.3;
+    color: #a61e2e; margin-bottom: 14px; padding-right: 32px;
+  }
+  .letter-text p {
+    font-family: "Caveat", "Dancing Script", "Segoe Script", cursive;
+    font-size: clamp(20px, 3.6vw, 24px); font-weight: 600; line-height: 1.45;
+    color: #3d261a; margin-bottom: 14px;
+  }
+  .letter-sign {
+    font-family: "Dancing Script", "Segoe Script", "Brush Script MT", cursive;
+    font-size: clamp(25px, 4.2vw, 31px); font-weight: 700; line-height: 1.35;
+    color: #1f5e3b; text-align: right; margin-top: 10px; margin-bottom: 4px;
+  }
+  @media (max-width: 480px) {
+    .card-body { padding: 26px 22px 24px; }
+    .xmas-card::before { inset: 7px; }
+    .xmas-card::after { inset: 10px; }
+  }
 </style>
 </head>
 <body>
 <div class="win">
   <div class="stage" id="stage">
     <canvas id="c"></canvas>
+    <button class="letter-btn" id="letterBtn" type="button" aria-label="Mở thư Giáng Sinh">
+      <span class="letter-wrap" aria-hidden="true">
+        <span class="letter-spark s1"></span>
+        <span class="letter-spark s2"></span>
+        <span class="letter-spark s3"></span>
+        <svg width="44" height="30" viewBox="0 0 44 30" fill="none">
+          <rect x="1.5" y="1.5" width="41" height="27" rx="4" fill="#fff7e6" stroke="#d9a441" stroke-width="1.6"/>
+          <path d="M2.5 3.5L22 17.5L41.5 3.5" stroke="#c98d2b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2.5 26.5L15.5 15.5M41.5 26.5L28.5 15.5" stroke="#e2ba6d" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="M22 19.6C22 19.6 17.5 16.5 17.5 13.7C17.5 12.2 18.7 11.2 20 11.2C20.9 11.2 21.6 11.7 22 12.4C22.4 11.7 23.1 11.2 24 11.2C25.3 11.2 26.5 12.2 26.5 13.7C26.5 16.5 22 19.6 22 19.6Z" fill="#e11d48"/>
+        </svg>
+      </span>
+    </button>
+    <div class="music-bar waiting" id="musicBar">
+      <button class="music-btn" id="musicToggle" type="button" aria-label="Bật hoặc tắt nhạc piano Giáng Sinh">
+        <span class="music-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="musicLabel">We Wish You a Merry Christmas</span>
+      </button>
+      <button class="music-btn music-next" id="musicNext" type="button" title="Chuyển bài khác" aria-label="Chuyển bài tiếp theo">⏭</button>
+      <div class="music-hint" id="musicHint">♪ Chạm để mở nhạc</div>
+    </div>
+  </div>
+</div>
+
+<div class="card-overlay" id="cardOverlay" role="dialog" aria-modal="true" aria-labelledby="cardGreeting">
+  <div class="xmas-card" id="xmasCard">
+    <button class="card-close" id="cardClose" type="button" aria-label="Đóng thiệp">&times;</button>
+    <div class="card-body">
+      <h2 class="letter-greeting" id="cardGreeting">Gửi My yêu thương ❤️</h2>
+      <div class="letter-text">
+        <p>Giáng sinh lại về rồi, anh muốn gửi đến em những lời chúc ấm áp và chân thành nhất. Chúc em một mùa Giáng sinh thật an lành, hạnh phúc, luôn nở nụ cười trên môi và được bao quanh bởi những điều tốt đẹp nhất.</p>
+        <p>Anh không biết phải nói bao nhiêu lời mới đủ để diễn tả tình cảm anh dành cho em. Chỉ muốn em biết rằng, em là một người rất đặc biệt trong trái tim anh. Anh yêu em, yêu cả những điều nhỏ bé thuộc về em, và luôn mong muốn được ở bên cạnh, quan tâm, chăm sóc và cùng em đi qua những tháng ngày phía trước.</p>
+        <p>Anh cũng mong rằng sau tất cả những gì đã qua, chúng ta sẽ có đủ yêu thương, chân thành và can đảm để không bỏ lỡ nhau thêm một lần nào nữa. Nếu còn có cơ hội, anh mong chúng ta sẽ biết trân trọng nhau hơn, nắm tay nhau thật chặt và cùng nhau viết tiếp câu chuyện còn dang dở.</p>
+        <p>Mong rằng mùa Giáng sinh này và thật nhiều mùa Giáng sinh sau nữa, anh vẫn có thể là người nắm tay em, trao em những cái ôm ấm áp và nói với em rằng: Anh yêu em rất nhiều!</p>
+        <p>Chúc cô gái anh thương một mùa Noel bình an và ngập tràn yêu thương.</p>
+      </div>
+      <div class="letter-sign">Merry Christmas! Thương em</div>
+    </div>
   </div>
 </div>
 
@@ -404,8 +620,510 @@ function frame(now) {
   }
   ctx.fillStyle = "#ffd23f"; if (t > 14.5 && shown < MESSAGE.length && Math.floor(t * 4) % 2) ctx.fillText("_", mx + shown * step, my);
 
+  /* ---- blinking letter glow & position at the foot of the tree ---- */
+  if (t > 0.8) {
+    const lry = -1.12 - CY, lzr = -2.15, lyp = lry * CP + lzr * SP, lzp = lzr * CP - lry * SP;
+    const lkk = DIST / (DIST + lzp) * FOV;
+    const lx = ox, ly = Math.min(oy - lyp * lkk * S, my - 26);
+    const lPulse = 0.65 + 0.35 * Math.sin(t * 4.2);
+    const rad = Math.max(28, S * 0.72) * (0.92 + 0.14 * lPulse);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = clamp((t - 0.8) / 0.8, 0, 1) * (0.35 + 0.35 * lPulse);
+    const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, rad);
+    lg.addColorStop(0, "rgba(255,245,200,0.95)");
+    lg.addColorStop(0.4, "rgba(255,175,190,0.45)");
+    lg.addColorStop(1, "rgba(255,150,170,0)");
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, rad, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    placeLetter(lx, ly);
+  }
 }
+
+const letterBtn = document.getElementById("letterBtn");
+const cardOverlay = document.getElementById("cardOverlay");
+const cardClose = document.getElementById("cardClose");
+let lastLx = -1, lastLy = -1, letterShown = false;
+function placeLetter(x, y) {
+  if (!letterShown) { letterShown = true; letterBtn.classList.add("visible"); }
+  if (Math.abs(x - lastLx) > 0.5 || Math.abs(y - lastLy) > 0.5) {
+    lastLx = x; lastLy = y;
+    letterBtn.style.left = `${x.toFixed(1)}px`;
+    letterBtn.style.top = `${y.toFixed(1)}px`;
+  }
+}
+function openCard() { cardOverlay.classList.add("open"); }
+function closeCard() { cardOverlay.classList.remove("open"); }
+letterBtn.addEventListener("click", openCard);
+cardClose.addEventListener("click", closeCard);
+cardOverlay.addEventListener("click", (e) => { if (e.target === cardOverlay) closeCard(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && cardOverlay.classList.contains("open")) closeCard(); });
+
 requestAnimationFrame(frame);
+
+/* ---------------- instrumental Christmas piano (Web Audio) ---------------- */
+(() => {
+  const musicBar = document.getElementById("musicBar");
+  const musicToggle = document.getElementById("musicToggle");
+  const musicNext = document.getElementById("musicNext");
+  const musicLabel = document.getElementById("musicLabel");
+
+  const NOTE_MAP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const noteToMidi = (n) => {
+    const m = /^([A-G])([#b]?)(-?\d)$/.exec(n);
+    if (!m) return 60;
+    const acc = m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0;
+    return (parseInt(m[3], 10) + 1) * 12 + NOTE_MAP[m[1]] + acc;
+  };
+  const midiToFreq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+
+  // Build songs as lists of { t, n, d, v } in beats
+  function buildSongs() {
+    const out = [];
+
+    // 1. We Wish You a Merry Christmas (G major, 3/4, 126 BPM) - default
+    {
+      const ev = [];
+      let b = 0;
+      const mel = (t, n, d, v = 0.76) => ev.push({ t: b + t, n, d, v });
+      const waltz = (bass, chord, v = 0.36) => {
+        ev.push({ t: b, n: bass, d: 2.0, v: v + 0.08 });
+        ev.push({ t: b + 1, n: chord, d: 0.85, v });
+        ev.push({ t: b + 2, n: chord, d: 0.85, v: v * 0.9 });
+      };
+      // Pickup: We
+      mel(0, "D4", 1.0, 0.68); b += 1;
+      const shiftOct = (n, d) => d ? n.replace(/(-?\d)$/, (m) => String(+m + d)) : n;
+      for (let pass = 0; pass < 2; pass++) {
+        const hi = (n) => shiftOct(n, pass);
+        waltz("G2", ["B3", "D4"]); mel(0, hi("G4"), 1.0); mel(1, hi("G4"), 0.5); mel(1.5, hi("A4"), 0.5); mel(2, hi("G4"), 0.5); mel(2.5, hi("F#4"), 0.5); b += 3;
+        waltz("C3", ["G3", "E4"]); mel(0, hi("E4"), 1.0); mel(1, hi("E4"), 1.0); mel(2, hi("E4"), 1.0); b += 3;
+        waltz("A2", ["E3", "C4"]); mel(0, hi("A4"), 1.0); mel(1, hi("A4"), 0.5); mel(1.5, hi("B4"), 0.5); mel(2, hi("A4"), 0.5); mel(2.5, hi("G4"), 0.5); b += 3;
+        waltz("D3", ["A3", "F#4"]); mel(0, hi("F#4"), 1.0); mel(1, hi("D4"), 1.0); mel(2, hi("D4"), 1.0); b += 3;
+        waltz("B2", ["F#3", "D#4"]); mel(0, hi("B4"), 1.0); mel(1, hi("B4"), 0.5); mel(1.5, hi("C5"), 0.5); mel(2, hi("B4"), 0.5); mel(2.5, hi("A4"), 0.5); b += 3;
+        waltz("E3", ["B3", "G4"]); mel(0, hi("G4"), 1.0); mel(1, hi("E4"), 1.0); mel(2, hi("D4"), 0.5); mel(2.5, hi("D4"), 0.5); b += 3;
+        waltz("C3", ["A3", "D4"]); mel(0, hi("E4"), 1.0); mel(1, hi("A4"), 1.0); mel(2, hi("F#4"), 1.0); b += 3;
+        waltz("G2", ["B3", "D4"]); mel(0, hi("G4"), 2.0); mel(2, "D4", 1.0, 0.7); b += 3;
+        // Good tidings we bring...
+        waltz("G2", ["B3", "D4"]); mel(0, "G4", 1.0); mel(1, "G4", 1.0); mel(2, "G4", 1.0); b += 3;
+        waltz("D3", ["A3", "F#4"]); mel(0, "F#4", 2.0); mel(2, "F#4", 1.0); b += 3;
+        waltz("E3", ["B3", "G4"]); mel(0, "G4", 1.0); mel(1, "F#4", 1.0); mel(2, "E4", 1.0); b += 3;
+        waltz("D3", ["A3", "F#4"]); mel(0, "D4", 2.0); mel(2, "A4", 1.0); b += 3;
+        waltz("G2", ["B3", "D4"]); mel(0, "B4", 1.0); mel(1, "A4", 1.0); mel(2, "G4", 1.0); b += 3;
+        waltz("D3", ["C4", "F#4"]); mel(0, "D5", 1.0, 0.8); mel(1, "D4", 1.0); mel(2, "D4", 0.5); mel(2.5, "D4", 0.5); b += 3;
+        waltz("C3", ["A3", "D4"]); mel(0, "E4", 1.0); mel(1, "A4", 1.0); mel(2, "F#4", 1.0); b += 3;
+        if (pass === 0) {
+          waltz("G2", ["B3", "D4"]); mel(0, "G4", 2.0); mel(2, "D5", 1.0, 0.74); b += 3;
+        } else {
+          ev.push({ t: b, n: ["G2", "D3", "B3", "D4", "G4"], d: 3.5, v: 0.65 }); b += 3.6;
+        }
+      }
+      out.push({ title: "We Wish You a Merry Christmas", bpm: 126, totalBeats: b, events: ev });
+    }
+
+    // 2. Silent Night (C major, 3/4, 78 BPM)
+    {
+      const ev = [];
+      let b = 0;
+      const mel = (t, n, d, v = 0.76) => ev.push({ t: b + t, n, d, v });
+      const arp3 = (notes, v = 0.36) => {
+        notes.forEach((n, i) => ev.push({ t: b + i * 0.5, n, d: 1.35, v: v + (i === 0 ? 0.06 : 0) }));
+      };
+      const C_ARP = ["C3", "G3", "E4", "G3", "C4", "G3"];
+      const G_ARP = ["G2", "D3", "B3", "F4", "B3", "D3"];
+      const F_ARP = ["F2", "C3", "A3", "C4", "A3", "C3"];
+
+      // Silent night, holy night
+      arp3(C_ARP); mel(0, "G4", 1.5); mel(1.5, "A4", 0.5, 0.72); mel(2, "G4", 1.0, 0.7); b += 3;
+      arp3(C_ARP); mel(0, "E4", 2.8, 0.68); b += 3;
+      arp3(C_ARP); mel(0, "G4", 1.5); mel(1.5, "A4", 0.5, 0.72); mel(2, "G4", 1.0, 0.7); b += 3;
+      arp3(C_ARP); mel(0, "E4", 2.8, 0.68); b += 3;
+      // All is calm, all is bright
+      arp3(G_ARP); mel(0, "D5", 2.0, 0.8); mel(2, "D5", 1.0, 0.75); b += 3;
+      arp3(["G2", "D3", "B3", "D4", "G4", "D4"]); mel(0, "B4", 2.8, 0.72); b += 3;
+      arp3(C_ARP); mel(0, "C5", 2.0, 0.8); mel(2, "C5", 1.0, 0.74); b += 3;
+      arp3(C_ARP); mel(0, "G4", 2.8, 0.68); b += 3;
+      // Round yon virgin, mother and child
+      arp3(F_ARP); mel(0, "A4", 2.0, 0.78); mel(2, "A4", 1.0, 0.74); b += 3;
+      arp3(F_ARP); mel(0, "C5", 1.5, 0.8); mel(1.5, "B4", 0.5, 0.74); mel(2, "A4", 1.0, 0.72); b += 3;
+      arp3(C_ARP); mel(0, "G4", 1.5, 0.76); mel(1.5, "A4", 0.5, 0.72); mel(2, "G4", 1.0, 0.7); b += 3;
+      arp3(C_ARP); mel(0, "E4", 2.8, 0.68); b += 3;
+      // Holy infant so tender and mild
+      arp3(F_ARP); mel(0, "A4", 2.0, 0.78); mel(2, "A4", 1.0, 0.74); b += 3;
+      arp3(F_ARP); mel(0, "C5", 1.5, 0.8); mel(1.5, "B4", 0.5, 0.74); mel(2, "A4", 1.0, 0.72); b += 3;
+      arp3(C_ARP); mel(0, "G4", 1.5, 0.76); mel(1.5, "A4", 0.5, 0.72); mel(2, "G4", 1.0, 0.7); b += 3;
+      arp3(C_ARP); mel(0, "E4", 2.8, 0.68); b += 3;
+      // Sleep in heavenly peace
+      arp3(G_ARP); mel(0, "D5", 2.0, 0.82); mel(2, "D5", 1.0, 0.78); b += 3;
+      arp3(G_ARP); mel(0, "F5", 1.5, 0.84); mel(1.5, "D5", 0.5, 0.76); mel(2, "B4", 1.0, 0.72); b += 3;
+      arp3(C_ARP); mel(0, ["C5", "E4"], 2.8, 0.78); b += 3;
+      arp3(["C3", "G3", "C4", "E4", "G4", "C4"]); mel(0, ["E5", "G4"], 2.8, 0.76); b += 3;
+      // Sleep in heavenly peace (closing cadence)
+      arp3(["G2", "E3", "C4", "G3", "C4", "G3"], 0.34); mel(0, "C5", 1.5, 0.74); mel(1.5, "G4", 0.5, 0.68); mel(2, "E4", 1.0, 0.65); b += 3;
+      arp3(["G2", "D3", "B3", "F4", "D4", "B3"], 0.32); mel(0, "G4", 1.5, 0.7); mel(1.5, "F4", 0.5, 0.65); mel(2, "D4", 1.0, 0.62); b += 3;
+      ev.push({ t: b, n: ["C3", "G3", "E4", "C4"], d: 4.5, v: 0.55 });
+      b += 4.5;
+      out.push({ title: "Silent Night", bpm: 78, totalBeats: b, events: ev });
+    }
+
+    // 3. O Christmas Tree (F major, 3/4, 96 BPM)
+    {
+      const ev = [];
+      let b = 0;
+      const mel = (t, n, d, v = 0.76) => ev.push({ t: b + t, n, d, v });
+      const waltz = (bass, chord, v = 0.36) => {
+        ev.push({ t: b, n: bass, d: 2.2, v: v + 0.07 });
+        ev.push({ t: b + 1, n: chord, d: 0.9, v });
+        ev.push({ t: b + 2, n: chord, d: 0.9, v: v * 0.9 });
+      };
+      // Pickup: O
+      mel(0, "C4", 1.0, 0.68); b += 1;
+      // Bar 1-4
+      waltz("F2", ["A3", "C4"]); mel(0, "F4", 0.75); mel(0.75, "F4", 0.25, 0.7); mel(1, "F4", 1.0); mel(2, "G4", 1.0); b += 3;
+      waltz("F2", ["A3", "C4"]); mel(0, "A4", 0.75, 0.78); mel(0.75, "A4", 0.25, 0.72); mel(1, "A4", 1.5, 0.78); mel(2.5, "A4", 0.5, 0.7); b += 3;
+      waltz("C3", ["G3", "Bb3", "E4"]); mel(0, "G4", 0.5); mel(0.5, "A4", 0.5); mel(1, "Bb4", 1.0, 0.78); mel(2, "E4", 1.0, 0.7); b += 3;
+      waltz("F2", ["A3", "C4"]); mel(0, "G4", 1.0, 0.72); mel(1, "F4", 1.0, 0.7); mel(2, "C4", 1.0, 0.66); b += 3;
+      // Bar 5-8
+      waltz("F2", ["A3", "C4"]); mel(0, "F4", 0.75); mel(0.75, "F4", 0.25, 0.7); mel(1, "F4", 1.0); mel(2, "G4", 1.0); b += 3;
+      waltz("F2", ["A3", "C4"]); mel(0, "A4", 0.75, 0.78); mel(0.75, "A4", 0.25, 0.72); mel(1, "A4", 1.5, 0.78); mel(2.5, "A4", 0.5, 0.7); b += 3;
+      waltz("C3", ["G3", "Bb3", "E4"]); mel(0, "G4", 0.5); mel(0.5, "A4", 0.5); mel(1, "Bb4", 1.0, 0.78); mel(2, "E4", 1.0, 0.7); b += 3;
+      waltz("F2", ["A3", "C4"]); mel(0, "G4", 1.0, 0.72); mel(1, "F4", 1.0, 0.7); mel(2, "C5", 1.0, 0.78); b += 3;
+      // Bar 9-12: Not only green...
+      waltz("D3", ["A3", "F4"]); mel(0, "C5", 0.5, 0.8); mel(0.5, "A4", 0.5, 0.74); mel(1, "D5", 1.5, 0.82); mel(2.5, "C5", 0.5, 0.75); b += 3;
+      waltz("G2", ["Bb3", "D4"]); mel(0, "C5", 0.5, 0.76); mel(0.5, "Bb4", 0.5, 0.74); mel(1, "Bb4", 1.5, 0.76); mel(2.5, "Bb4", 0.5, 0.7); b += 3;
+      waltz("C3", ["Bb3", "E4"]); mel(0, "Bb4", 0.5, 0.76); mel(0.5, "G4", 0.5, 0.72); mel(1, "C5", 1.5, 0.8); mel(2.5, "Bb4", 0.5, 0.74); b += 3;
+      waltz("F2", ["A3", "C4"]); mel(0, "Bb4", 0.5, 0.74); mel(0.5, "A4", 0.5, 0.72); mel(1, "A4", 1.0, 0.72); mel(2, "C4", 1.0, 0.66); b += 3;
+      // Bar 13-16
+      waltz("F2", ["A3", "C4"]); mel(0, "F4", 0.75); mel(0.75, "F4", 0.25, 0.7); mel(1, "F4", 1.0); mel(2, "G4", 1.0); b += 3;
+      waltz("F2", ["A3", "C4"]); mel(0, "A4", 0.75, 0.78); mel(0.75, "A4", 0.25, 0.72); mel(1, "A4", 1.5, 0.78); mel(2.5, "A4", 0.5, 0.7); b += 3;
+      waltz("C3", ["G3", "Bb3", "E4"]); mel(0, "G4", 0.5); mel(0.5, "A4", 0.5); mel(1, "Bb4", 1.0, 0.78); mel(2, "E4", 1.0, 0.7); b += 3;
+      ev.push({ t: b, n: ["F2", "C3", "A3", "C4", "F4"], d: 3.6, v: 0.62 });
+      mel(0, "G4", 1.0, 0.72); mel(1, "F4", 2.6, 0.7); b += 3.8;
+      out.push({ title: "O Christmas Tree", bpm: 96, totalBeats: b, events: ev });
+    }
+
+    // 4. Jingle Bells (F major, 4/4, 144 BPM)
+    {
+      const ev = [];
+      let b = 0;
+      const mel = (t, n, d, v = 0.76) => ev.push({ t: b + t, n, d, v });
+      const stride = (b1, c1, b2, c2, v = 0.36) => {
+        ev.push({ t: b, n: b1, d: 1.5, v: v + 0.08 });
+        ev.push({ t: b + 1, n: c1, d: 0.85, v });
+        ev.push({ t: b + 2, n: b2, d: 1.5, v: v + 0.05 });
+        ev.push({ t: b + 3, n: c2, d: 0.85, v: v * 0.92 });
+      };
+      // Verse: Dashing through the snow...
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "C4", 1); mel(1, "A4", 1); mel(2, "G4", 1); mel(3, "F4", 1); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "C4", 2.8); mel(3, "C4", 0.5); mel(3.5, "C4", 0.5); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "C4", 1); mel(1, "A4", 1); mel(2, "G4", 1); mel(3, "F4", 1); b += 4;
+      stride("Bb2", ["D3", "F3"], "F2", ["D3", "F3"]); mel(0, "D4", 3.5); b += 4;
+      stride("G2", ["Bb3", "D4"], "D3", ["Bb3", "D4"]); mel(0, "D4", 1); mel(1, "Bb4", 1); mel(2, "A4", 1); mel(3, "G4", 1); b += 4;
+      stride("C3", ["G3", "Bb3", "E4"], "G2", ["G3", "Bb3", "E4"]); mel(0, "E4", 3.5); b += 4;
+      stride("C3", ["G3", "Bb3", "E4"], "G2", ["G3", "Bb3", "E4"]); mel(0, "C5", 1); mel(1, "C5", 1); mel(2, "Bb4", 1); mel(3, "G4", 1); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "A4", 3.5); b += 4;
+
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "C4", 1); mel(1, "A4", 1); mel(2, "G4", 1); mel(3, "F4", 1); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "C4", 3.5); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "C4", 1); mel(1, "A4", 1); mel(2, "G4", 1); mel(3, "F4", 1); b += 4;
+      stride("Bb2", ["D3", "F3"], "F2", ["D3", "F3"]); mel(0, "D4", 3.5); b += 4;
+      stride("G2", ["Bb3", "D4"], "D3", ["Bb3", "D4"]); mel(0, "D4", 1); mel(1, "Bb4", 1); mel(2, "A4", 1); mel(3, "G4", 1); b += 4;
+      stride("C3", ["G3", "Bb3", "E4"], "G2", ["G3", "Bb3", "E4"]); mel(0, "C5", 1); mel(1, "C5", 1); mel(2, "C5", 1.5); mel(3.5, "C5", 0.5); b += 4;
+      stride("C3", ["G3", "Bb3", "E4"], "G2", ["G3", "Bb3", "E4"]); mel(0, "D5", 1); mel(1, "C5", 1); mel(2, "Bb4", 1); mel(3, "G4", 1); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "F4", 3.5); b += 4;
+
+      // Chorus: Jingle bells, jingle bells...
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, ["A4", "F4"], 1, 0.8); mel(1, ["A4", "F4"], 1, 0.78); mel(2, ["A4", "F4"], 1.9, 0.8); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, ["A4", "F4"], 1, 0.8); mel(1, ["A4", "F4"], 1, 0.78); mel(2, ["A4", "F4"], 1.9, 0.8); b += 4;
+      stride("F2", ["A3", "C4"], "F2", ["A3", "Eb4"]); mel(0, "A4", 1, 0.8); mel(1, "C5", 1, 0.82); mel(2, "F4", 1.5, 0.74); mel(3.5, "G4", 0.5, 0.74); b += 4;
+      stride("Bb2", ["D3", "F3"], "F2", ["D3", "F3"]); mel(0, ["A4", "F4"], 3.6, 0.78); b += 4;
+      stride("Bb2", ["D3", "F3"], "F2", ["D3", "F3"]); mel(0, "Bb4", 1, 0.8); mel(1, "Bb4", 1, 0.78); mel(2, "Bb4", 1.5, 0.8); mel(3.5, "Bb4", 0.5, 0.74); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "Bb4", 1, 0.78); mel(1, "A4", 1, 0.78); mel(2, "A4", 1, 0.76); mel(3, "A4", 0.5, 0.72); mel(3.5, "A4", 0.5, 0.72); b += 4;
+      stride("G2", ["B3", "D4", "F4"], "D3", ["B3", "D4"]); mel(0, "A4", 1, 0.78); mel(1, "G4", 1, 0.76); mel(2, "G4", 1, 0.74); mel(3, "A4", 1, 0.76); b += 4;
+      stride("C3", ["G3", "Bb3", "E4"], "G2", ["G3", "Bb3", "E4"]); mel(0, "G4", 1.9, 0.74); mel(2, "C5", 1.9, 0.82); b += 4;
+
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, ["A4", "F4"], 1, 0.8); mel(1, ["A4", "F4"], 1, 0.78); mel(2, ["A4", "F4"], 1.9, 0.8); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, ["A4", "F4"], 1, 0.8); mel(1, ["A4", "F4"], 1, 0.78); mel(2, ["A4", "F4"], 1.9, 0.8); b += 4;
+      stride("F2", ["A3", "C4"], "F2", ["A3", "Eb4"]); mel(0, "A4", 1, 0.8); mel(1, "C5", 1, 0.82); mel(2, "F4", 1.5, 0.74); mel(3.5, "G4", 0.5, 0.74); b += 4;
+      stride("Bb2", ["D3", "F3"], "F2", ["D3", "F3"]); mel(0, ["A4", "F4"], 3.6, 0.78); b += 4;
+      stride("Bb2", ["D3", "F3"], "F2", ["D3", "F3"]); mel(0, "Bb4", 1, 0.8); mel(1, "Bb4", 1, 0.78); mel(2, "Bb4", 1.5, 0.8); mel(3.5, "Bb4", 0.5, 0.74); b += 4;
+      stride("F2", ["A3", "C4"], "C3", ["A3", "C4"]); mel(0, "Bb4", 1, 0.78); mel(1, "A4", 1, 0.78); mel(2, "A4", 1, 0.76); mel(3, "A4", 0.5, 0.72); mel(3.5, "A4", 0.5, 0.72); b += 4;
+      stride("C3", ["G3", "Bb3", "E4"], "G2", ["G3", "Bb3", "E4"]); mel(0, "C5", 1, 0.82); mel(1, "C5", 1, 0.8); mel(2, "Bb4", 1, 0.76); mel(3, "G4", 1, 0.74); b += 4;
+      ev.push({ t: b, n: ["F2", "C3", "A3", "C4", "F4"], d: 4.5, v: 0.72 }); b += 4.8;
+
+      out.push({ title: "Jingle Bells", bpm: 144, totalBeats: b, events: ev });
+    }
+
+    for (const s of out) s.events.sort((a, b) => a.t - b.t);
+    return out;
+  }
+
+  const SONGS = buildSongs();
+  let actx = null, masterGain = null, dryGain = null, wetGain = null, trackGain = null, pianoWave = null;
+  let playing = false, userMuted = false, songIdx = 0, eventIdx = 0, songStart = 0, timerId = null;
+
+  function createPianoWave(ctx) {
+    // Rich warm grand-piano-like harmonic series
+    const real = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0]);
+    const imag = new Float32Array([0, 1.0, 0.42, 0.2, 0.09, 0.04, 0.018, 0.008]);
+    return ctx.createPeriodicWave(real, imag);
+  }
+
+  function createReverb(ctx) {
+    const len = Math.floor(ctx.sampleRate * 2.4);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    const preDelay = Math.floor(ctx.sampleRate * 0.016);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = preDelay; i < len; i++) {
+        const decay = Math.pow(1 - (i - preDelay) / (len - preDelay), 2.8);
+        const white = Math.random() * 2 - 1;
+        lp = lp * 0.78 + white * 0.22; // warm hall damping
+        data[i] = lp * decay * 0.5;
+      }
+    }
+    const conv = ctx.createConvolver();
+    conv.buffer = buf;
+    return conv;
+  }
+
+  function ensureAudio() {
+    if (actx) return actx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    actx = new AC();
+    pianoWave = createPianoWave(actx);
+
+    const comp = actx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 18;
+    comp.ratio.value = 3.5;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.2;
+
+    masterGain = actx.createGain();
+    masterGain.gain.value = 0.85;
+
+    dryGain = actx.createGain();
+    dryGain.gain.value = 0.85;
+
+    wetGain = actx.createGain();
+    wetGain.gain.value = 0.34;
+
+    const reverb = createReverb(actx);
+    dryGain.connect(comp);
+    wetGain.connect(reverb);
+    reverb.connect(comp);
+    comp.connect(masterGain);
+    masterGain.connect(actx.destination);
+    return actx;
+  }
+
+  function rotateTrackBus(fadeSec = 0.16) {
+    if (!actx) return null;
+    const now = actx.currentTime;
+    if (trackGain) {
+      const old = trackGain;
+      old.gain.cancelScheduledValues(now);
+      old.gain.setValueAtTime(old.gain.value, now);
+      old.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+      setTimeout(() => { try { old.disconnect(); } catch (_) {} }, (fadeSec + 0.08) * 1000);
+    }
+    const next = actx.createGain();
+    next.gain.setValueAtTime(1, now);
+    next.connect(dryGain);
+    next.connect(wetGain);
+    trackGain = next;
+    return next;
+  }
+
+  function playNote(noteName, when, durSec, vel = 0.7) {
+    if (!actx || !playing || !trackGain) return;
+    const midi = noteToMidi(noteName);
+    const freq = midiToFreq(midi);
+    const normPitch = Math.max(0, Math.min(1, (midi - 21) / 87));
+    const peak = Math.pow(vel, 1.55) * (0.22 - normPitch * 0.07);
+
+    // Two slightly detuned string oscillators for acoustic piano warmth
+    const osc1 = actx.createOscillator();
+    const osc2 = actx.createOscillator();
+    osc1.setPeriodicWave(pianoWave);
+    osc2.setPeriodicWave(pianoWave);
+    osc1.frequency.setValueAtTime(freq, when);
+    osc2.frequency.setValueAtTime(freq, when);
+    osc2.detune.setValueAtTime(1.6, when);
+
+    // Hammer brightness sweep: bright attack settling into warm sustain
+    const filter = actx.createBiquadFilter();
+    filter.type = "lowpass";
+    const startCut = Math.min(9500, freq * (3.2 + vel * 4.5 * (1 - normPitch * 0.45)));
+    const endCut = Math.max(260, Math.min(3600, freq * (1.35 + vel * 1.1)));
+    filter.frequency.setValueAtTime(startCut, when);
+    filter.frequency.exponentialRampToValueAtTime(endCut, when + 0.35 + (1 - normPitch) * 0.45);
+    filter.Q.value = 0.6;
+
+    const env = actx.createGain();
+    const attack = 0.005;
+    const decayTau = 1.9 - normPitch * 1.15;
+    const decayStart = when + attack;
+    const holdLen = Math.max(0.08, durSec);
+    const holdEnd = decayStart + holdLen;
+    const holdVal = Math.max(0.0002, peak * (0.06 + 0.94 * Math.exp(-holdLen / decayTau)));
+    const release = 0.28 + (1 - normPitch) * 0.2;
+
+    env.gain.setValueAtTime(0.0001, when);
+    env.gain.linearRampToValueAtTime(peak, decayStart);
+    env.gain.setTargetAtTime(peak * 0.06, decayStart, decayTau);
+    env.gain.setValueAtTime(holdVal, holdEnd);
+    env.gain.exponentialRampToValueAtTime(0.0001, holdEnd + release);
+
+    const pan = actx.createStereoPanner();
+    pan.pan.value = Math.max(-0.45, Math.min(0.45, (midi - 60) / 36));
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(env);
+    env.connect(pan);
+    pan.connect(trackGain);
+
+    const stopAt = holdEnd + release + 0.04;
+    osc1.start(when);
+    osc2.start(when);
+    osc1.stop(stopAt);
+    osc2.stop(stopAt);
+  }
+
+  function updateUI() {
+    musicBar.classList.toggle("playing", playing);
+    musicBar.classList.toggle("waiting", !playing && !userMuted);
+    musicLabel.textContent = userMuted ? "Đã tắt nhạc ♫" : SONGS[songIdx].title;
+  }
+
+  function startSong(idx, delay = 0.08, crossfade = false) {
+    if (crossfade || !trackGain) rotateTrackBus(0.16);
+    songIdx = (idx + SONGS.length) % SONGS.length;
+    eventIdx = 0;
+    songStart = actx.currentTime + delay;
+    updateUI();
+  }
+
+  function scheduleLoop() {
+    if (!playing || !actx) return;
+    const now = actx.currentTime;
+    const song = SONGS[songIdx];
+    const spb = 60 / song.bpm;
+
+    // Guard against long background tab suspension dumps
+    while (eventIdx < song.events.length && songStart + song.events[eventIdx].t * spb < now - 0.12) {
+      eventIdx++;
+    }
+
+    const horizon = now + 0.28;
+    while (eventIdx < song.events.length) {
+      const ev = song.events[eventIdx];
+      const when = songStart + ev.t * spb;
+      if (when > horizon) break;
+      const notes = Array.isArray(ev.n) ? ev.n : [ev.n];
+      const dur = ev.d * spb;
+      notes.forEach((n, i) => {
+        const jitter = (Math.random() - 0.5) * 0.008 + i * 0.004;
+        playNote(n, Math.max(now, when + jitter), dur, ev.v);
+      });
+      eventIdx++;
+    }
+
+    if (eventIdx >= song.events.length && now >= songStart + song.totalBeats * spb + 0.6) {
+      startSong(songIdx + 1, 0.2, false);
+    }
+  }
+
+  const UNLOCK_EVENTS = ["pointerdown", "touchstart", "pointerup", "touchend", "mousedown", "click", "keydown"];
+
+  function clearUnlockListeners() {
+    for (const ev of UNLOCK_EVENTS) removeEventListener(ev, unlock, true);
+  }
+
+  function beginPlayback(ctx) {
+    if (playing || !ctx || ctx.state !== "running") return;
+    clearUnlockListeners();
+    playing = true;
+    userMuted = false;
+    masterGain.gain.cancelScheduledValues(ctx.currentTime);
+    masterGain.gain.setValueAtTime(Math.max(0.001, masterGain.gain.value), ctx.currentTime);
+    masterGain.gain.linearRampToValueAtTime(0.85, ctx.currentTime + 0.25);
+    startSong(songIdx, 0.08, true);
+    if (!timerId) timerId = setInterval(scheduleLoop, 50);
+  }
+
+  function startMusic() {
+    if (playing) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    if (ctx.state === "running") {
+      beginPlayback(ctx);
+      return;
+    }
+    try {
+      const p = ctx.resume();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (!playing && !userMuted && ctx.state === "running") beginPlayback(ctx);
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function stopMusic() {
+    clearUnlockListeners();
+    playing = false;
+    userMuted = true;
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    if (actx && trackGain) {
+      const old = trackGain;
+      trackGain = null;
+      const t = actx.currentTime;
+      old.gain.cancelScheduledValues(t);
+      old.gain.setValueAtTime(old.gain.value, t);
+      old.gain.linearRampToValueAtTime(0.0001, t + 0.16);
+      setTimeout(() => { try { old.disconnect(); } catch (_) {} }, 220);
+    }
+    updateUI();
+  }
+
+  musicToggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (playing) stopMusic();
+    else { userMuted = false; startMusic(); }
+  });
+
+  musicNext.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!playing) {
+      userMuted = false;
+      songIdx = (songIdx + 1) % SONGS.length;
+      startMusic();
+    } else {
+      startSong(songIdx + 1, 0.08, true);
+    }
+  });
+
+  // Auto-start on first user gesture anywhere if browser blocked autoplay
+  function unlock(e) {
+    if (e.target && (musicToggle.contains(e.target) || musicNext.contains(e.target))) return;
+    if (!playing && !userMuted) startMusic();
+  }
+  for (const ev of UNLOCK_EVENTS) addEventListener(ev, unlock, { capture: true, passive: true });
+
+  // Attempt immediate auto-play on page open (and when context auto-resumes)
+  const initCtx = ensureAudio();
+  if (initCtx) {
+    initCtx.addEventListener("statechange", () => {
+      if (initCtx.state === "running" && !playing && !userMuted) beginPlayback(initCtx);
+    });
+  }
+  startMusic();
+  updateUI();
+})();
 </script>
 </body>
 </html>
